@@ -92,12 +92,12 @@
     path: "{{ sqldumps_path }}/{{ cms_db_name }}.upgradebackup.sql.gz"
   register: existing_cms_backup
   become_user: "{{ run_as_user }}"
-  when: freeze_cms != "1"
+  when: freeze_cms != "1" and skip_backup|default(false) == true
 
 - name: Back up the CMS database
   shell: "mysqldump --single-transaction {{ cms_db_name }} | gzip --rsyncable > {{ sqldumps_path }}/{{ cms_db_name }}.upgradebackup.sql.gz"
   become_user: "{{ run_as_user }}"
-  when: existing_cms_backup.stat is defined and existing_cms_backup.stat.exists == false and freeze_cms != "1" and env == 'Live'
+  when: existing_cms_backup.stat is defined and existing_cms_backup.stat.exists == false and freeze_cms != "1" and env == 'Live' and skip_backup|default(false) == true
 
 - block:
   - name: Find old Civi database backups
