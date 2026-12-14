@@ -3,13 +3,13 @@
   command: git rev-parse HEAD
   args:
     chdir: "{{ gitroot }}"
-  become_user: "{{ run_as_user }}"
+  become_user: "{{ deploy_user }}"
   changed_when: false
   register: local_head
 
 - name: Get remote HEAD commit
   command: "git ls-remote {{ git_repo_url }} {{ 'refs/heads/upgrade' if upgrade_use_branch | default(false) else 'HEAD' }}"
-  become_user: "{{ run_as_user }}"
+  become_user: "{{ deploy_user }}"
   environment:
     GIT_SSH_COMMAND: "ssh{% if ssh_key_location is defined %} -i {{ ssh_key_location }}/id_ed25519 -o UserKnownHostsFile={{ ssh_key_location }}/known_hosts{% endif %}"
   changed_when: false
@@ -49,6 +49,8 @@
   changed_when: false
   failed_when: false
   when: cms == 'WordPress' and contract_type is search("WordPress Maintenance") and freeze_cms != "1"
+  # This loads WordPress, so never as root.
+  become_user: "{{ run_as_user }}"
 
   # Unfortunately, must be unconditional, because the condition is against the first host, which may not have Civi.
 - name: Get the latest CiviCRM version number
@@ -139,7 +141,7 @@
     track_submodules: no
     key_file: "{{ ssh_key_location + '/id_ed25519' if ssh_key_location is defined else omit }}"
     ssh_opts: "{{ '-o UserKnownHostsFile=' + ssh_key_location + '/known_hosts' if ssh_key_location is defined else omit }}"
-  become_user: "{{ run_as_user }}"
+  become_user: "{{ deploy_user }}"
   when: freeze_crm != "1" or freeze_cms != "1"
   register: git_pull_result
   notify:
@@ -149,7 +151,7 @@
   command: "git diff --name-only {{ git_pull_result.before }} {{ git_pull_result.after }} -- {{ civiroot }} {{ extensions_path }}"
   args:
     chdir: "{{ gitroot }}"
-  become_user: "{{ run_as_user }}"
+  become_user: "{{ deploy_user }}"
   register: civi_changed_files
   changed_when: civi_changed_files.stdout != ""
   when:
@@ -162,7 +164,7 @@
   command: "git diff --name-only {{ git_pull_result.before }} {{ git_pull_result.after }} -- composer.lock"
   args:
     chdir: "{{ gitroot }}"
-  become_user: "{{ run_as_user }}"
+  become_user: "{{ deploy_user }}"
   register: composer_lock_changed
   changed_when: false
   when:
@@ -178,7 +180,7 @@
     composer_executable: "{{ ansible_facts.env.HOME + '/bin/composer' if 'mayfirst_ng_site' in group_names else '/usr/local/bin/composer' }}"
     executable: "{{ php_path|default(omit) }}"
     arguments: "--optimize-autoloader --no-dev"
-  become_user: "{{ run_as_user }}"
+  become_user: "{{ deploy_user }}"
   when:
     - cms == "Drupal8" or cms == "Standalone"
     - freeze_cms != "1"
