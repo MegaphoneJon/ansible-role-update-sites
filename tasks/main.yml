@@ -131,6 +131,14 @@
   when: contract_type is search("Civi Maintenance") and freeze_crm != "1" and civicrm == 'Yes' and env == 'Live'
 
 
+# Files changed after this are the ones the pull and composer bring in; see
+# "Let Apache read new static files" below.
+- name: Mark the time before pulling
+  ansible.builtin.tempfile:
+    suffix: .update-sites-marker
+  register: _us_marker
+  when: freeze_crm != "1" or freeze_cms != "1"
+
 # git pull.  Try to do this as late as possible so upgrades aren't pending for long.
 - name: git pull
   git:
@@ -186,6 +194,22 @@
     - freeze_cms != "1"
     - composer_lock_changed.stdout is defined
     - composer_lock_changed.stdout != ""
+
+# New static files (CSS, JS, images) don't get Apache's read ACL from their
+# directory, so grant it here rather than rerunning all of site-permissions.
+- name: Let Apache read new static files
+  ansible.builtin.include_role:
+    name: site-permissions
+    tasks_from: new-static-files.yml
+  vars:
+    site_permissions_since: "{{ _us_marker.path }}"
+  when: git_pull_result is changed and _us_marker.path is defined
+
+- name: Remove the time marker
+  ansible.builtin.file:
+    path: "{{ _us_marker.path }}"
+    state: absent
+  when: _us_marker.path is defined
 
 # Civi updates
 - block:
